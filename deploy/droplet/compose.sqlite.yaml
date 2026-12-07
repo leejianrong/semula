@@ -50,6 +50,7 @@ services:
       SEMULA_AUTH_GITHUB_CLIENT_SECRET: ${SEMULA_AUTH_GITHUB_CLIENT_SECRET:-}
       SEMULA_ABUSE_CONTACT: ${SEMULA_ABUSE_CONTACT:-} # an email shown on the sign-in page and the terms
       SEMULA_SIGNUP: ${SEMULA_SIGNUP:-code} # code (invite codes) or open
+      SEMULA_QUOTA_TOKENS: ${SEMULA_QUOTA_TOKENS:-10} # active tokens per workspace; 10 x 20 req/s is about a third of a core
     depends_on:
       migrate: {condition: service_completed_successfully}
     expose: ["8080"]
