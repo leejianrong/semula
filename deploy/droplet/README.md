@@ -86,3 +86,10 @@ Setup, once:
   open, so Caddy never buffers a response and has no read timeout.
 - Each container has a memory limit that fits a 2 GB droplet (Postgres 512 MB, the app 768 MB). They
   are first guesses; the load test card sets them from measurements.
+
+## Token cap
+
+The compose files cap a workspace at 10 active tokens (`SEMULA_QUOTA_TOKENS`, default 10 here; the
+server's own hosted default is 50). Each token may make 20 requests a second, so 10 tokens is about
+200 a second, a third of what one core serves (SEM-121, `docs/guide/operate.md`). Raise it in `.env`
+once a load test on the real droplet says there is room.
