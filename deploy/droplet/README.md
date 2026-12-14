@@ -53,6 +53,12 @@ runs `docker compose up -d --wait` and waits for `/health`. If the new version d
 it puts the previous one back and the job fails. To redeploy or roll back, run *Actions > Deploy* with a
 released version.
 
+The rollback has been run for real (2026-11-25, SEM-145): a deploy of a version whose image does not exist
+(`0.7.99`, from a throwaway tag) failed at the image pull, printed "did not come up healthy, putting the
+previous release back", rebuilt 0.7.0, and `/health` answered 0.7.0 afterwards; the job still ends red, which is
+how you know the deploy did not happen. To repeat the drill, push a throwaway `vX.Y.99` tag (its Release run fails
+at `verify` and publishes nothing), run *Actions > Deploy* with that version, then delete the tag.
+
 Setup, once:
 
 - On the droplet, a `deploy` user in the `docker` group owns the checkout (`/opt/semula`). Its
@@ -86,3 +92,10 @@ Setup, once:
   open, so Caddy never buffers a response and has no read timeout.
 - Each container has a memory limit that fits a 2 GB droplet (Postgres 512 MB, the app 768 MB). They
   are first guesses; the load test card sets them from measurements.
+
+## Token cap
+
+The compose files cap a workspace at 10 active tokens (`SEMULA_QUOTA_TOKENS`, default 10 here; the
+server's own hosted default is 50). Each token may make 20 requests a second, so 10 tokens is about
+200 a second, a third of what one core serves (SEM-121, `docs/guide/operate.md`). Raise it in `.env`
+once a load test on the real droplet says there is room.
