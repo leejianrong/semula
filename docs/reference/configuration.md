@@ -92,9 +92,10 @@ Matching and recording are tuned per project, not globally. Show them with `semu
 | `max_misses` | none | Most distinct misses (parked or answered) the project takes in a run; after that a miss fails with `semula_miss_ceiling` and is not parked. Replay hits are never counted. Setting it to a new value starts a new run. Never exported. |
 
 | `answerer` | `false` | Have the server's answerer answer this project's parked calls. Needs the admin role, is audited (`project.answerer`), is refused when the server has no answerer and on a hosted server. Never exported. |
+| `image_match` | `ignore` | What an image in a prompt counts for. `ignore` matches on the words alone, so a new screenshot with the same words replays the recorded answer. `exact` also needs the same images in the same places. Changing it re-keys the project. |
 | `store_images` | `true` | Keep the images of this project's parked calls (needs `SEMULA_IMAGES` on). Off keeps none. |
 
-Changing a matching setting (`tail_n`, `scrub_patterns`, `include_params`) re-keys the project's existing entries. Nothing has to be re-recorded.
+Changing a matching setting (`tail_n`, `scrub_patterns`, `include_params`, `image_match`) re-keys the project's existing entries. Nothing has to be re-recorded.
 
 ## Postgres
 

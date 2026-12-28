@@ -22,6 +22,7 @@ FINGERPRINT_FIELDS = (
     "include_params",
     "redact_patterns",
     "redact_defaults",
+    "image_match",
 )
 
 # Decisions about this server (and its money), not about the prompts: a bundle never carries them
@@ -146,6 +147,15 @@ class ProjectSettings(BaseModel):
         ),
     )
 
+    image_match: Literal["ignore", "exact"] = Field(
+        default="ignore",
+        description=(
+            "What an image in a prompt counts for when matching. 'ignore' matches on the words "
+            "alone, so a new screenshot with the same words replays the recorded answer. 'exact' "
+            "also needs the same images in the same places. Changing it re-keys the project; "
+            "recordings made before images were keyed (ADR-0015) keep matching only in 'ignore'."
+        ),
+    )
     store_images: bool = Field(
         default=True,
         description=(
@@ -229,6 +239,7 @@ class ProjectSettings(BaseModel):
             tail_n=self.tail_n,
             extra_scrubs=tuple(self.scrub_patterns),
             include_params=tuple(self.include_params),
+            image_match=self.image_match,
             redactions=(
                 *(BUILTIN_REDACTIONS if self.redact_defaults else ()),
                 *self.redact_patterns,

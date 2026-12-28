@@ -65,6 +65,9 @@ class FingerprintConfig:
     extra_scrubs: tuple[str, ...] = ()
     include_params: tuple[str, ...] = ()
     redactions: tuple[str, ...] = ()
+    # What an image in a message counts for (ADR-0015): "ignore" (the default) matches on the
+    # words alone; "exact" also needs the same images, in the same places.
+    image_match: str = "ignore"
 
 
 IGNORABLE_PARAMS = ("model", "temperature", "top_p", "max_tokens", "stream", "user", "seed")
@@ -276,12 +279,17 @@ def shape(req: CanonicalRequest, config: FingerprintConfig | None = None) -> str
     """
     roles = roles_of(req, config)
     params = {k: req.params.get(k) for k in sorted(config.include_params)} if config else {}
-    return _dumps({"roles": roles, "tools": req.tools, "params": params})
+    shape_of: dict[str, Any] = {"roles": roles, "tools": req.tools, "params": params}
+    if config and config.image_match == "exact":  # a near-match with other images is not the same
+        shape_of["images"] = [m.get("images") for m in _tail(req.messages, config)]
+    return _dumps(shape_of)
 
 
 def _payload(
     req: CanonicalRequest, messages: list[dict[str, Any]], config: FingerprintConfig | None
 ) -> dict[str, Any]:
+    if not (config and config.image_match == "exact"):  # ignored: the same key as before images
+        messages = [{k: v for k, v in m.items() if k != "images"} for m in messages]
     payload: dict[str, Any] = {"messages": messages, "tools": req.tools}
     if config and config.include_params:
         payload["params"] = {k: req.params.get(k) for k in sorted(config.include_params)}
@@ -299,9 +307,26 @@ def _message(raw: Mapping[str, Any]) -> dict[str, Any]:
     for key in ("name", "tool_call_id"):
         if raw.get(key) is not None:
             out[key] = raw[key]
+    if keys := _image_keys(raw.get("content")):
+        out["images"] = keys
     if raw.get("tool_calls"):
         out["tool_calls"] = [_canonical_json(c) for c in raw["tool_calls"]]
     return out
+
+
+def _image_keys(content: Any) -> list[str]:
+    """One short key per image part of a message, in order: the hash of the part's URL as sent,
+    so the same image is the same key whether its bytes were stored or not and with no decoding.
+    Kept beside the text; only ``image_match: exact`` lets it into a fingerprint."""
+    if not isinstance(content, list):
+        return []
+    keys: list[str] = []
+    for part in content:
+        if isinstance(part, Mapping) and part.get("type") == "image_url":
+            ref = part.get("image_url")
+            url = ref.get("url") if isinstance(ref, Mapping) else ref
+            keys.append(hashlib.sha256(str(url).encode()).hexdigest()[:32])
+    return keys
 
 
 def _content(content: Any) -> str:
