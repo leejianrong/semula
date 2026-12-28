@@ -305,6 +305,23 @@ def get_pending(pending_id: str, request: Request) -> dict[str, Any]:
     return _service(request).get_pending(pending_id)
 
 
+@router.get("/images/{sha256}")
+def get_image(sha256: str, request: Request) -> Response:
+    """The bytes of an image a parked call carried (ADR-0015), by hash. Never run as markup."""
+    image = _service(request).get_image(sha256)
+    if image is None:
+        raise SemulaError(404, "image_not_found", "No such image (it was never kept or is swept).")
+    return Response(
+        image["data"],
+        media_type=image["media_type"],
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
 @router.get("/embeddings")
 def embeddings_status(request: Request) -> dict[str, Any]:
     """Whether semantic matching is on, the model, and how many entries have vectors yet."""

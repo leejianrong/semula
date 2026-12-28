@@ -3501,6 +3501,18 @@ class Service:
     def get_image(self, sha256: str) -> dict[str, Any] | None:
         """A stored image of this workspace: ``{media_type, size, data}``, or None when it was
         never kept, was swept, or belongs to another workspace. Reading it keeps it a while."""
+        if not _SHA256.fullmatch(sha256):
+            return None
+        if self.project_limit is not None:  # a bound token reads only what its project parked
+            seen = self.db.one(
+                sa.select(Q.c.id).where(
+                    Q.c.workspace_id == self.workspace_id,
+                    Q.c.project_id == self.project_limit,
+                    Q.c.images.like(f'%"{sha256}"%'),
+                )
+            )
+            if seen is None:
+                return None
         row = self.db.one(
             sa.select(IB.c.media_type, IB.c.size, IB.c.data).where(
                 IB.c.workspace_id == self.workspace_id, IB.c.sha256 == sha256
@@ -4476,6 +4488,16 @@ def _conversation_ref(
     return ref
 
 
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def image_refs(raw: str | None) -> list[dict[str, Any]]:
+    """The images a parked call carried, as the views show them: where each sat, its type and
+    size, whether the bytes were kept, and the REST path that serves them."""
+    found: list[dict[str, Any]] = json.loads(raw) if raw else []
+    return [{**ref, "url": f"/api/v1/images/{ref['sha256']}"} for ref in found]
+
+
 def _pending_view(row: Any, *, full: bool) -> dict[str, Any]:
     req = CanonicalRequest.from_json(row["canonical_request"])
     held = row["status"] == "pending" and (row["claim_expires_at"] or "") > now_iso()
@@ -4488,6 +4510,7 @@ def _pending_view(row: Any, *, full: bool) -> dict[str, Any]:
         "created_at": row["created_at"],
         "entry_id": row["entry_id"],
         "last_message": (req.messages[-1]["content"][:200] if req.messages else ""),
+        "images": image_refs(row["images"]),
     }
     if full:
         view["request"] = {"messages": req.messages, "tools": req.tools}

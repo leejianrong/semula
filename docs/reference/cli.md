@@ -31,7 +31,7 @@ In the container, run it with `docker exec semula semula ...`.
 | `semula mcp-config` | `--client` `--install` `--http` | Print (or install) the line that connects an agent to MCP |
 | `semula mcp` |  | Run an MCP server on stdio that talks to --url |
 | `semula pending` | `--all` `--project` `--wait` | List parked requests waiting for an answer |
-| `semula show` | `<id>` | Show one pending request in full |
+| `semula show` | `<id>` `--save-images` | Show one pending request in full, and save its images |
 | `semula conversations` | `--project` `--log` `--min-size` | Group parked or logged calls whose messages extend an earlier call's |
 | `semula claim` | `--project` `--lease` `--worker` | Claim the oldest unclaimed parked request and print it in full |
 | `semula answer` | `<id>` `--text` `--file` `--stdin` | Answer a pending request, releasing the held call |
