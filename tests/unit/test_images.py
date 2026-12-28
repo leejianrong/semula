@@ -72,3 +72,21 @@ def test_an_image_over_the_limit_is_a_413_naming_the_limit() -> None:
     assert caught.value.status == 413
     assert caught.value.code == "semula_image_limit"
     assert "50" in caught.value.message
+
+
+def test_more_images_than_the_count_limit_is_a_413_naming_it() -> None:
+    parts = [image(url(bytes([n]))) for n in range(4)]
+    assert len(canonical.extract_images(body(*parts), max_count=4)) == 4
+    with pytest.raises(SemulaError) as caught:
+        canonical.extract_images(body(*parts), max_count=3)
+    assert caught.value.status == 413 and "SEMULA_IMAGE_MAX_COUNT" in caught.value.message
+    assert caught.value.param == "messages[0].content[4]"
+
+
+def test_images_over_the_total_for_one_request_are_a_413_naming_it() -> None:
+    parts = [image(url(b"x" * 40)), image(url(b"y" * 40))]
+    assert len(canonical.extract_images(body(*parts), max_total=80)) == 2
+    with pytest.raises(SemulaError) as caught:
+        canonical.extract_images(body(*parts), max_total=79)
+    assert caught.value.status == 413
+    assert "SEMULA_IMAGE_MAX_REQUEST_BYTES" in caught.value.message
