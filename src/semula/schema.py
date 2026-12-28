@@ -141,6 +141,9 @@ pending = sa.Table(
     # claim_next only; anyone may still answer. An expired lease is no lease.
     sa.Column("claimed_by", sa.Text),
     sa.Column("claim_expires_at", sa.Text),
+    # The images in the request (ADR-0015): a JSON list of {sha256, media_type, size, message,
+    # part}. The bytes are in image_blob; NULL when the request had none.
+    sa.Column("images", sa.Text),
     sa.PrimaryKeyConstraint("workspace_id", "id", name="pk_pending"),
     _project_fk("pending"),
     sa.Index("idx_pending_status", "workspace_id", "project_id", "status"),
@@ -155,6 +158,26 @@ pending = sa.Table(
         sqlite_where=sa.text("status = 'pending'"),
         postgresql_where=sa.text("status = 'pending'"),
     ),
+)
+
+# Image bytes taken from parked requests (ADR-0015), once per workspace and hash. Other rows
+# refer to an image by its hash, never hold the bytes. Swept ``image_retention_days`` after
+# ``last_used_at``.
+image_blob = sa.Table(
+    "image_blob",
+    metadata,
+    sa.Column("workspace_id", sa.Text, nullable=False),
+    sa.Column("sha256", sa.Text, nullable=False),
+    sa.Column("media_type", sa.Text, nullable=False),
+    sa.Column("size", sa.Integer, nullable=False),
+    sa.Column("data", sa.LargeBinary, nullable=False),
+    _ts("created_at"),
+    _ts("last_used_at"),
+    sa.PrimaryKeyConstraint("workspace_id", "sha256", name="pk_image_blob"),
+    sa.ForeignKeyConstraint(
+        ["workspace_id"], ["workspace.id"], ondelete="CASCADE", name="fk_image_blob_workspace"
+    ),
+    sa.Index("idx_image_blob_used", "workspace_id", "last_used_at"),
 )
 
 call_log = sa.Table(

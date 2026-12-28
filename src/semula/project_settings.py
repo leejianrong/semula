@@ -146,6 +146,15 @@ class ProjectSettings(BaseModel):
         ),
     )
 
+    store_images: bool = Field(
+        default=True,
+        description=(
+            "Keep the images of this project's parked calls so the answering agent can see "
+            "them (ADR-0015). Off keeps none; the call still parks with each image's hash. "
+            "Needs SEMULA_IMAGES on."
+        ),
+    )
+
     bm25_serve_threshold: float = Field(
         default=1.0,
         gt=0,

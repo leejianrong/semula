@@ -12,6 +12,7 @@ import secrets
 import statistics
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -60,6 +61,7 @@ from .schema import device_login as DL
 from .schema import entry as E
 from .schema import entry_revision as R
 from .schema import identity as ID
+from .schema import image_blob as IB
 from .schema import invitation as IV
 from .schema import membership as MB
 from .schema import pending as Q
@@ -3413,8 +3415,15 @@ class Service:
                 extra={"misses": {"used": used_n, "max_misses": settings.max_misses}},
             )
 
-    def open_pending(self, req: CanonicalRequest, project: str = DEFAULT_PROJECT) -> str:
-        """Park a miss. A second identical miss joins the first instead of duplicating."""
+    def open_pending(
+        self,
+        req: CanonicalRequest,
+        project: str = DEFAULT_PROJECT,
+        images: Sequence[canonical.ImagePart] = (),
+    ) -> str:
+        """Park a miss. A second identical miss joins the first instead of duplicating.
+        ``images`` are the request's ``data:`` images (ADR-0015); the bytes go to the blob store
+        and the parked call keeps only their hashes."""
         config = self.project_settings(project).fingerprint_config()
         fp = normalised_fingerprint(req, config)
         open_request = sa.select(Q.c.id).where(
@@ -3429,6 +3438,7 @@ class Service:
         self._check_parked(project)
         self._check_miss_ceiling(project)
         pid = new_ulid()
+        refs = self._keep_images(project, images)
         try:
             self.db.execute(
                 sa.insert(Q).values(
@@ -3438,6 +3448,7 @@ class Service:
                     fingerprint=fp,
                     exact_fingerprint=exact_fingerprint(req, config),
                     canonical_request=redact_request(req, config).to_json(),
+                    images=refs,
                 )
             )
         except IntegrityError:  # another miss parked the same request first: join it
@@ -3447,6 +3458,69 @@ class Service:
             return str(row["id"])
         self._queues_changed(project)
         return pid
+
+    def _keep_images(self, project: str, images: Sequence[canonical.ImagePart]) -> str | None:
+        """Store each image once (per workspace and hash) unless storing is off, and return the
+        JSON list a parked call keeps in place of the bytes."""
+        if not images:
+            return None
+        keep = self.settings.images and self.project_settings(project).store_images
+        if keep:
+            now = now_iso()
+            for image in {i.sha256: i for i in images}.values():
+                where = (IB.c.workspace_id == self.workspace_id, IB.c.sha256 == image.sha256)
+                if self.db.execute(sa.update(IB).where(*where).values(last_used_at=now)):
+                    continue
+                with contextlib.suppress(IntegrityError):  # another miss stored it first
+                    self.db.execute(
+                        sa.insert(IB).values(
+                            workspace_id=self.workspace_id,
+                            sha256=image.sha256,
+                            media_type=image.media_type,
+                            size=len(image.data),
+                            data=image.data,
+                            created_at=now,
+                            last_used_at=now,
+                        )
+                    )
+        return json.dumps(
+            [
+                {
+                    "sha256": i.sha256,
+                    "media_type": i.media_type,
+                    "size": len(i.data),
+                    "message": i.message,
+                    "part": i.part,
+                    "stored": keep,
+                }
+                for i in images
+            ]
+        )
+
+    @needs("viewer")
+    def get_image(self, sha256: str) -> dict[str, Any] | None:
+        """A stored image of this workspace: ``{media_type, size, data}``, or None when it was
+        never kept, was swept, or belongs to another workspace. Reading it keeps it a while."""
+        row = self.db.one(
+            sa.select(IB.c.media_type, IB.c.size, IB.c.data).where(
+                IB.c.workspace_id == self.workspace_id, IB.c.sha256 == sha256
+            )
+        )
+        if row is None:
+            return None
+        self.db.execute(
+            sa.update(IB)
+            .where(IB.c.workspace_id == self.workspace_id, IB.c.sha256 == sha256)
+            .values(last_used_at=now_iso())
+        )
+        return {"media_type": row["media_type"], "size": row["size"], "data": bytes(row["data"])}
+
+    def prune_images(self) -> int:
+        """Drop images not used for ``image_retention_days``."""
+        cutoff = iso(datetime.now(UTC) - timedelta(days=self.settings.image_retention_days))
+        return self.db.execute(
+            sa.delete(IB).where(IB.c.workspace_id == self.workspace_id, IB.c.last_used_at < cutoff)
+        )
 
     async def wait_for_answer(self, pending_id: str, timeout: float) -> dict[str, Any] | None:
         """Wait for an answer. Returns the stored response, or None on timeout.
@@ -4055,6 +4129,7 @@ class Service:
         self._logged += 1
         if self._logged % PRUNE_EVERY == 0:
             self.prune_log()
+            self.prune_images()
 
     @needs("viewer")
     def list_calls(
