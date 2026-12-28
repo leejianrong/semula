@@ -38,6 +38,7 @@ Two APIs share the port. `/v1` is the OpenAI-compatible surface your app calls. 
 | `GET /api/v1/pending/{pending_id}` | One parked call in full, with a `shape`: each offered tool (name, description, argument schema, a skeleton answer that passes validation), a text skeleton, and the `max_tokens` limit if the app set one. |
 | `GET /api/v1/conversations` | Calls grouped by conversation: a call whose messages extend an earlier call's joins its group and lists the messages it `added`. `?source=pending` (default) or `log`, `?project=`, `?min_size=2` to leave out calls that continue nothing, `?limit=`. |
 | `POST /api/v1/pending/claim` | Hold the oldest unclaimed parked call for a lease and return it in full (as `GET` does, plus `claim`), or `{"pending": null}`. Body, all optional: `project`, `lease_seconds` (default 300, at most 3600), `worker`. |
+| `GET /api/v1/images/{sha256}` | The bytes of an image a parked call carried, by hash, with its own `Content-Type`. Listed under `images` (with this path as `url`) in a parked call's view. 404 when it was never kept or is swept. See [ADR-0015](https://github.com/leejianrong/semula/blob/main/docs/adr/0015-images-in-prompts.md). |
 | `POST /api/v1/pending/{pending_id}/answer` | Answer it. The body is the answer. Releases the held call. |
 | `GET /api/v1/candidates` | The review queue. |
 | `GET /api/v1/candidates/{candidate_id}` | One candidate next to its entry. |

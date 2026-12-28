@@ -35,6 +35,7 @@ class World:
         self.admin = self.service.for_scope(Scope("a"))  # the whole workspace
         for project in ("shop", "other"):
             self.admin.create_project(project)
+        self.shots: dict[str, str] = {}
         self.mine: dict[str, str] = self._seed("shop")
         self.theirs: dict[str, str] = self._seed("other")
         token = Principal(kind="token", id="t", workspace_id="a", scope="admin", project="shop")
@@ -50,7 +51,9 @@ class World:
             req(f"{project} prompts"), project, [Candidate(entry["id"], 0.8)]
         )
         (cand,) = self.admin.list_candidates(project)
-        pending = self.admin.open_pending(req(f"{project} is waiting"), project)
+        shot = canonical.ImagePart(0, 1, "image/png", f"{project} screenshot".encode())
+        pending = self.admin.open_pending(req(f"{project} is waiting"), project, [shot])
+        self.shots[project] = shot.sha256
         self.admin.log_call(
             "hit", 0.0, project=project, entry_id=entry["id"], req=req(f"{project} prompt")
         )
@@ -86,6 +89,10 @@ S: dict[str, Callable[[World], None]] = {
     ),
     "reject_candidate": lambda w: missing(lambda: w.bound.reject_candidate(w.theirs["candidate"])),
     "get_pending": lambda w: missing(lambda: w.bound.get_pending(w.theirs["pending"])),
+    "get_image": lambda w: (
+        _equal(w.bound.get_image(w.shots["other"]), None),
+        _equal(w.bound.get_image(w.shots["shop"]) is not None, True),
+    ),
     "answer_pending": lambda w: missing(
         lambda: w.bound.answer_pending(w.theirs["pending"], {"content": "x"})
     ),
@@ -203,7 +210,7 @@ S: dict[str, Callable[[World], None]] = {
 }
 EXEMPT = {
     "for_scope", "owns", "create_workspace", "authenticate_token", "cached_principal", "sync_index",
-    "sync_embeddings", "prune_log", "prune_images", "get_image", "log_call", "embeddings_status",
+    "sync_embeddings", "prune_log", "prune_images", "log_call", "embeddings_status",
     "wait_for_answer",
     "prune_audit", "purge_workspaces", "start_cluster", "stop_cluster", "sign_in_identity",
     "create_session", "authenticate_session", "end_session", "end_session_id", "end_sessions_of",

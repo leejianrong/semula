@@ -20,6 +20,7 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import __version__, credentials
@@ -231,7 +232,37 @@ def _show(args: argparse.Namespace) -> int:
     resp = _call(args, "GET", f"/api/v1/pending/{args.id}")
     if resp.status_code != 200:
         return _fail(args, resp)
-    return _ok(args, resp.json(), json.dumps(resp.json(), indent=2))
+    view = resp.json()
+    if args.save_images:
+        saved = _save_images(args, view, Path(args.save_images))
+        if saved is None:
+            return 1
+        for ref, path in zip(view.get("images", []), saved, strict=True):
+            ref["path"] = path
+    return _ok(args, view, json.dumps(view, indent=2))
+
+
+_EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
+
+
+def _save_images(args: argparse.Namespace, view: dict[str, Any], folder: Path) -> list[str] | None:
+    """Write each kept image of a parked call into ``folder``, named for its place and hash, and
+    return the paths in order (an image that was not kept gets ''). None if one cannot be read."""
+    folder.mkdir(parents=True, exist_ok=True)
+    paths: list[str] = []
+    for ref in view.get("images", []):
+        if not ref.get("stored"):
+            paths.append("")
+            continue
+        got = _call(args, "GET", ref["url"])
+        if got.status_code != 200:
+            _fail(args, got)
+            return None
+        ext = _EXTENSIONS.get(ref["media_type"], "img")
+        path = folder / f"m{ref['message']}-p{ref['part']}-{ref['sha256'][:12]}.{ext}"
+        path.write_bytes(got.content)
+        paths.append(str(path))
+    return paths
 
 
 def _conversations(args: argparse.Namespace) -> int:
@@ -1306,7 +1337,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="if nothing waits, hold up to this long (max 60) for a call to be parked",
     )
 
-    add(sub, "show", _show, "Show one pending request in full").add_argument("id")
+    show = add(sub, "show", _show, "Show one pending request in full, and save its images")
+    show.add_argument("id")
+    show.add_argument(
+        "--save-images", metavar="DIR", default=None, help="write the request's images into DIR"
+    )
 
     conv = add(
         sub,

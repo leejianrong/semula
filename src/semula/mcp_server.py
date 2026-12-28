@@ -19,6 +19,8 @@ from typing import Any, TypeVar
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server import create_proxy
+from fastmcp.tools import ToolResult
+from fastmcp.utilities.types import Image
 
 from . import __version__, canonical
 from .errors import SemulaError
@@ -154,6 +156,20 @@ def build_mcp(base: Service) -> FastMCP:
     def tool(fn: Callable[..., Any]) -> Any:
         return mcp.tool(_guard(_scoped(fn)))
 
+    def with_images(view: dict[str, Any], wrap: bool = False) -> Any:
+        """The view as the tool's structured result, followed by each kept image as an image
+        block, so a model that can see reads the screenshot itself (ADR-0015). ``wrap`` is for
+        a tool whose result may be null, which FastMCP nests under ``result``."""
+        blocks: list[Any] = []
+        for ref in view.get("images", []):
+            image = service.get_image(ref["sha256"]) if ref.get("stored") else None
+            if image is not None:
+                blocks.append(Image(data=image["data"], format=image["media_type"].split("/")[1]))
+        if not blocks:
+            return view
+        structured = {"result": view} if wrap else view
+        return ToolResult(content=[json.dumps(view), *blocks], structured_content=structured)
+
     @tool
     def get_status() -> dict[str, Any]:
         """Show the server's default mode, its version and the projects, each with its own mode
@@ -266,8 +282,10 @@ def build_mcp(base: Service) -> FastMCP:
         get_pending gives (messages, tools, 'shape'), plus 'claim' with when your hold ends. Other
         claim_next calls skip it until then, so several workers can share a queue. Returns null
         when nothing is claimable. Answer with answer_pending before the lease ends; a lease that
-        runs out frees the call for someone else (lease_seconds up to 3600)."""
-        return service.claim_next(project, lease_seconds, worker)
+        runs out frees the call for someone else (lease_seconds up to 3600). Images the request
+        carried follow the result as image content, as with get_pending."""
+        claimed = service.claim_next(project, lease_seconds, worker)
+        return None if claimed is None else with_images(claimed, wrap=True)
 
     @tool
     def get_pending(id: str) -> dict[str, Any]:
@@ -275,8 +293,10 @@ def build_mcp(base: Service) -> FastMCP:
         system prompt for the output format the app expects. 'shape' lists each offered tool with
         its argument schema and a skeleton answer that passes validation (fill in the arguments
         and send it), and 'max_tokens' when the app capped the length. It never writes the
-        content for you."""
-        return service.get_pending(id)
+        content for you. A request that carried images lists them under 'images' (where each sat,
+        its type and size) and they follow this result as image content, unless the server kept
+        none ('stored': false)."""
+        return with_images(service.get_pending(id))  # type: ignore[no-any-return]
 
     @tool
     def answer_pending(id: str, answer: dict[str, Any] | list[Any]) -> dict[str, Any]:
