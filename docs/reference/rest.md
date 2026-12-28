@@ -48,7 +48,7 @@ Two APIs share the port. `/v1` is the OpenAI-compatible surface your app calls. 
 | `GET /api/v1/check` | The miss report: `ok`, `hits`, `misses` and `missed` (each with `outcome`, `preview`, `nearest`). `?project=`, `?since=` (ISO time; default the `max_misses` run). |
 | `GET /api/v1/log/stats` | Counts (hits, misses, forwarded, recorded, timed out), hit rate, median latency. `?window=30m`. |
 | `GET /api/v1/log/stream` | The same feed as server-sent events. |
-| `GET /api/v1/projects/{project_id}/export` | A `semula/1` bundle of a project. |
+| `GET /api/v1/projects/{project_id}/export` | A `semula/1` bundle of a project. With `?conversation=<call id>` (any call of a conversation, as `/api/v1/conversations` lists it) only that conversation's answers, in turn order. 404 `conversation_not_found` when no conversation has that call. |
 | `POST /api/v1/import` | Load a bundle: `{"bundle": {...}, "project"?: id, "force"?: bool}`. Idempotent. |
 | `GET /api/v1/whoami` | What the credential on the call is: a token's id, name, scope, project and expiry. Any token may call it. |
 | `POST /api/v1/logout` | The calling token revokes itself (`semula logout`). Any token may call it. |

@@ -56,7 +56,7 @@ In the container, run it with `docker exec semula semula ...`.
 | `semula review show` | `<id>` | Show a candidate and the entry it resembles |
 | `semula review approve` | `<id>` | Serve this prompt from the candidate entry from now on |
 | `semula review reject` | `<id>` | Never pair this prompt with that entry |
-| `semula export` | `<project>` `--dir` | Write a project's entries to a directory of JSON files |
+| `semula export` | `<project>` `--dir` `--conversation` | Write a project's entries to a directory of JSON files |
 | `semula import` | `<dir>` `--project` `--force` | Load an exported directory (safe to repeat) |
 | `semula mode` | `<mode>` `--project` | Show or switch the mode (replay or record) |
 | `semula login` | `--url` `--project` `--scope` `--wait` | Sign in to a hosted server by approving a code in your browser |
