@@ -20,6 +20,7 @@ from semula.config import Settings
 from semula.db import Database, normalise_url
 from semula.errors import SemulaError
 from semula.oidc import Identity
+from semula.schema import now_iso
 from semula.scope import Scope
 from semula.service import Candidate, Service
 from tests.support.db import fresh_database_url
@@ -91,6 +92,13 @@ class Source:
                 sa.insert(schema.upstream_usage).values(
                     workspace_id="acme", project_id="shop", calls=3,
                     prompt_tokens=100, completion_tokens=50,
+                ),
+                conn,
+            )  # fmt: skip
+            s.db.execute(
+                sa.insert(schema.image_blob).values(
+                    workspace_id="acme", sha256="ab" * 32, media_type="image/png", size=3,
+                    data=b"png", created_at=now_iso(), last_used_at=now_iso(),
                 ),
                 conn,
             )  # fmt: skip

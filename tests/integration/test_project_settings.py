@@ -36,6 +36,7 @@ async def test_defaults_are_visible_and_documented_by_the_api(replay: httpx.Asyn
         "max_misses": None,
         "misses_since": None,
         "answerer": False,
+        "store_images": True,
     }
 
 
