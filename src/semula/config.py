@@ -163,6 +163,11 @@ class Settings:
     model_dir: Path | None = None  # default: <data dir>/models, on the volume
     log_retention_days: int = 30
     log_max_rows: int = 50_000
+    # Images in prompts (ADR-0015): keep the bytes of a parked call's images, for how long, and
+    # the most one decoded image may be.
+    images: bool = True
+    image_retention_days: int = 7
+    image_max_bytes: int = 5 * 1024 * 1024
     models: tuple[str, ...] = ("semula",)
     ui: bool = True  # SEMULA_UI=off hides the dashboard at /ui
     # Reverse proxies (addresses or CIDR ranges) whose X-Forwarded-For is believed. Empty: the
@@ -246,6 +251,9 @@ class Settings:
             else None,
             log_retention_days=int(os.environ.get("SEMULA_LOG_RETENTION_DAYS", "30")),
             log_max_rows=int(os.environ.get("SEMULA_LOG_MAX_ROWS", "50000")),
+            images=_flag(os.environ.get("SEMULA_IMAGES", "on")),
+            image_retention_days=int(os.environ.get("SEMULA_IMAGE_RETENTION_DAYS", "7")),
+            image_max_bytes=int(os.environ.get("SEMULA_IMAGE_MAX_BYTES", str(5 * 1024 * 1024))),
             ui=_flag(os.environ.get("SEMULA_UI", "on")),
             trusted_proxies=_networks_from_env(os.environ.get("SEMULA_TRUSTED_PROXIES", "")),
             signup=_signup_from_env(),

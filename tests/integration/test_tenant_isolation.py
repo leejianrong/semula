@@ -50,7 +50,9 @@ class World:
         first, second = self.b.list_candidates("shop")
         self.candidate: str = first["id"]
         self.b.approve_candidate(second["id"])  # makes an alias
-        self.pending: str = self.b.open_pending(req("b is waiting"), "shop")
+        shot = canonical.ImagePart(0, 1, "image/png", b"b's screenshot")
+        self.pending: str = self.b.open_pending(req("b is waiting"), "shop", [shot])
+        self.image: str = shot.sha256
         self.b.log_call(
             "hit", 0.0, project="shop", entry_id=self.entry, req=req("b's secret prompt")
         )
@@ -251,6 +253,11 @@ SCENARIOS: dict[str, Callable[[World], None]] = {
             ],
             1,
         ),
+    ),
+    "get_image": lambda w: _equal(w.a.get_image(w.image), None),
+    "prune_images": lambda w: (
+        w.a.prune_images(),
+        _equal(w.b.get_image(w.image) is not None, True),
     ),
     "prune_audit": lambda w: (w.a.prune_audit(), _equal(len(w.b.list_audit()) > 0, True)),
     "revoke_token": lambda w: missing(lambda: w.a.revoke_token(_b_token(w)), "token_not_found"),

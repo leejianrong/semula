@@ -56,7 +56,7 @@ def needs(role: str) -> Callable[[F], F]:
 UNRESTRICTED = frozenset(
     {
         "for_scope", "owns", "find", "lookup", "open_pending", "record_candidates", "log_call",
-        "prune_log", "prune_audit", "wait_for_answer", "forward_miss", "sync_index",
+        "prune_log", "prune_images", "prune_audit", "wait_for_answer", "forward_miss", "sync_index",
         "sync_embeddings",
         "start_cluster", "stop_cluster", "create_workspace", "purge_workspaces",
         "authenticate_token", "cached_principal", "sign_in_identity", "create_session",

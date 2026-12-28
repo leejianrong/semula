@@ -34,6 +34,9 @@ semula reads its settings from the environment. Every one has a default that wor
 | `SEMULA_HOSTED` | `off` | `on` makes every call need an [API token](../guide/hosted.md) that names its workspace, scope and project. The dashboard is available only behind a sign-in provider (see [the dashboard](../guide/hosted.md#the-dashboard)). |
 | `SEMULA_LOG_RETENTION_DAYS` | `30` | How long the call log is kept. |
 | `SEMULA_LOG_MAX_ROWS` | `50000` | The most call-log rows kept. |
+| `SEMULA_IMAGES` | `on` | Keep the images of a parked call (`data:` URLs only) so an agent can see them. `off` keeps none; the call still parks with each image's hash and type. See ADR-0015. |
+| `SEMULA_IMAGE_RETENTION_DAYS` | `7` | Days a stored image is kept after it was last used. |
+| `SEMULA_IMAGE_MAX_BYTES` | `5242880` | The most one decoded image may be; over it the request fails with 413 `semula_image_limit`. |
 | `SEMULA_EMBEDDINGS` | `off` | `on` turns on meaning-based matching. Needs the `embeddings` extra. |
 | `SEMULA_EMBEDDINGS_OFFLINE` | `off` | `on` forbids downloading the model; start fails if it is not cached. |
 | `SEMULA_MODEL_DIR` | `<data dir>/models` | Where the embedding model is stored. |
@@ -89,6 +92,7 @@ Matching and recording are tuned per project, not globally. Show them with `semu
 | `max_misses` | none | Most distinct misses (parked or answered) the project takes in a run; after that a miss fails with `semula_miss_ceiling` and is not parked. Replay hits are never counted. Setting it to a new value starts a new run. Never exported. |
 
 | `answerer` | `false` | Have the server's answerer answer this project's parked calls. Needs the admin role, is audited (`project.answerer`), is refused when the server has no answerer and on a hosted server. Never exported. |
+| `store_images` | `true` | Keep the images of this project's parked calls (needs `SEMULA_IMAGES` on). Off keeps none. |
 
 Changing a matching setting (`tail_n`, `scrub_patterns`, `include_params`) re-keys the project's existing entries. Nothing has to be re-recorded.
 

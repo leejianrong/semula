@@ -40,6 +40,7 @@ async def chat_completions(request: Request) -> JSONResponse | StreamingResponse
     started = time.perf_counter()
     body = await _read_body(request)
     model = str(body.get("model") or "semula")
+    images = canonical.extract_images(body, service.settings.image_max_bytes)
     req = canonical.from_openai(body)
 
     found = await offload(service.lookup, req, project)
@@ -106,7 +107,7 @@ async def chat_completions(request: Request) -> JSONResponse | StreamingResponse
         return _respond(service, body, answer, model)
 
     try:
-        pending_id = await offload(service.open_pending, req, project)
+        pending_id = await offload(service.open_pending, req, project, images)
     except SemulaError:  # a ceiling or quota: the call was not parked, and the log says so
         await offload(partial(service.log_call, "miss", started, project=project, req=req))
         raise

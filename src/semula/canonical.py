@@ -15,12 +15,16 @@ Two fingerprints are computed:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+from .errors import SemulaError
 
 _TIMESTAMP = re.compile(
     r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?"
@@ -118,6 +122,81 @@ def redact_request(req: CanonicalRequest, config: FingerprintConfig | None) -> C
         return value
 
     return CanonicalRequest(walk(req.messages), walk(req.tools), req.params)
+
+
+@dataclass(frozen=True)
+class ImagePart:
+    """One ``data:`` image taken from a request (ADR-0015). ``message`` and ``part`` say where it
+    sat, so a reader can put it back beside the text it came with."""
+
+    message: int
+    part: int
+    media_type: str
+    data: bytes
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+
+_DATA_URL = re.compile(
+    r"data:(?P<type>[\w.+-]+/[\w.+-]+)?(?P<params>(?:;[^,;]+)*?);base64,(?P<body>.*)\Z", re.S
+)
+
+
+def extract_images(body: Mapping[str, Any], max_bytes: int | None = None) -> list[ImagePart]:
+    """The ``data:`` images in a Chat Completions body, in order. An ``http(s)`` URL is not
+    fetched and not returned (ADR-0015: no SSRF). A malformed ``data:`` URL is a 400; an image
+    over ``max_bytes`` once decoded is a 413 that names the limit."""
+    found: list[ImagePart] = []
+    for mi, message in enumerate(body.get("messages") or []):
+        content = message.get("content") if isinstance(message, Mapping) else None
+        if not isinstance(content, list):
+            continue
+        for pi, part in enumerate(content):
+            if not isinstance(part, Mapping) or part.get("type") != "image_url":
+                continue
+            ref = part.get("image_url")
+            url = ref.get("url") if isinstance(ref, Mapping) else ref
+            if not isinstance(url, str) or not url.startswith("data:"):
+                continue
+            found.append(_decode_image(url, mi, pi, max_bytes))
+    return found
+
+
+def _decode_image(url: str, message: int, part: int, max_bytes: int | None) -> ImagePart:
+    where = f"messages[{message}].content[{part}]"
+    matched = _DATA_URL.match(url)
+    if not matched:
+        raise SemulaError(
+            400, "semula_bad_image", f"{where} is not a base64 data: URL.", param=where
+        )
+    media_type = (matched.group("type") or "image/png").lower()
+    if not media_type.startswith("image/"):
+        raise SemulaError(
+            400, "semula_bad_image", f"{where} is {media_type}, not an image.", param=where
+        )
+    encoded = matched.group("body")
+    if max_bytes is not None and len(encoded) * 3 // 4 > max_bytes + 3:
+        raise _too_large(where, max_bytes)
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise SemulaError(
+            400, "semula_bad_image", f"{where} is not valid base64.", param=where
+        ) from None
+    if max_bytes is not None and len(data) > max_bytes:
+        raise _too_large(where, max_bytes)
+    return ImagePart(message, part, media_type, data)
+
+
+def _too_large(where: str, max_bytes: int) -> SemulaError:
+    return SemulaError(
+        413,
+        "semula_image_limit",
+        f"{where} is over the image size limit of {max_bytes} bytes (SEMULA_IMAGE_MAX_BYTES).",
+        param=where,
+    )
 
 
 def from_openai(body: Mapping[str, Any]) -> CanonicalRequest:
