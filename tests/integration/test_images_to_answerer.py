@@ -115,3 +115,24 @@ def test_mcp_get_pending_without_images_is_unchanged(tmp_path: Path) -> None:
         result = asyncio.run(read())
         assert [c.type for c in result.content] == ["text"]
         assert result.data["images"] == []
+
+
+def test_a_replay_token_cannot_read_a_parked_image_but_a_record_token_can(
+    tmp_path: Path,
+) -> None:
+    from semula.config import Settings
+    from semula.db import Database
+    from semula.scope import Scope
+    from semula.service import Service
+    from tests.support.db import fresh_database_url
+
+    db = fresh_database_url(tmp_path)
+    service = Service(Database(db), Settings(data_dir=tmp_path, hosted=True))
+    service.create_workspace("acme")
+    acme = service.for_scope(Scope("acme"))
+    replay = acme.create_token("r", "replay")["token"]
+    record = acme.create_token("w", "record")["token"]
+    with running_server(tmp_path, hosted=True, database_url=db, mode="record") as url:
+        asked = f"{url}/api/v1/images/{'0' * 64}"
+        assert httpx.get(asked, headers={"Authorization": f"Bearer {replay}"}).status_code == 403
+        assert httpx.get(asked, headers={"Authorization": f"Bearer {record}"}).status_code == 404
