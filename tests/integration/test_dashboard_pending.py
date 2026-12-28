@@ -1,5 +1,6 @@
 """The Pending screen, driven like a browser tab over its event stream (SEM-48)."""
 
+import base64
 import json
 import threading
 import time
@@ -225,5 +226,29 @@ def test_the_skeleton_and_the_free_text_limit_are_shown(server: str) -> None:
         tab.send(tab.find("table", label="Parked calls"), "select", {"key": pending_id(server)})
         tab.wait_for(lambda m: "answer skeleton (get_weather)" in str(m), 3, mark)
         tab.wait_for(lambda m: "max_tokens 33" in str(m), 3, mark)
+    finally:
+        tab.close()
+
+
+def test_the_images_of_a_parked_call_show_in_the_dashboard(server: str) -> None:
+    pixels = b"\x89PNG\r\n\x1a\nscreenshot bytes"
+    url = "data:image/png;base64," + base64.b64encode(pixels).decode()
+    content = [
+        {"type": "text", "text": "see this"},
+        {"type": "image_url", "image_url": {"url": url}},
+    ]
+    tab = Tab(server, "/projects/default/pending")
+    try:
+        held = park(server, "ignored", messages=[{"role": "user", "content": content}])
+        tab.wait_for(saw_rows("see this"), 3)
+        key = pending_id(server)
+        mark = tab.mark()
+        tab.send(tab.find("table", label="Parked calls"), "select", {"key": key})
+        tab.wait_for(lambda m: "data:image/png;base64," in str(m), 3, mark)
+        shown = tab.since(mark)
+        assert base64.b64encode(pixels).decode() in shown
+        assert tab.find("gallery", label="Images in this call")
+        httpx.post(f"{server}/api/v1/pending/{key}/answer", json={"content": "ok"})
+        held["thread"].join(10)
     finally:
         tab.close()
