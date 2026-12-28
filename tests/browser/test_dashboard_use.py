@@ -7,6 +7,8 @@ without a mouse, in every engine (Chromium, Firefox, and WebKit where its librar
 
 from __future__ import annotations
 
+import struct
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -414,6 +416,43 @@ def test_a_parked_call_is_answered_and_a_token_made_at_phone_width(
     mint_by_mouse(page, "from a phone")
     see(page, "smla_live_")
     assert "from a phone" in [t["name"] for t in site.acme.list_tokens()]
+
+
+def _png(width: int, height: int) -> bytes:
+    """A valid one-colour PNG, built here so the test needs no fixture file."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body)
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    row = b"\x00" + b"\x20\x80\xc0" * width
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
+    )
+
+
+PNG = _png(600, 300)  # wider than a phone, so it must shrink to fit
+
+
+def test_an_image_in_a_parked_call_is_shown_and_fits_a_phone(
+    site: Site, new_page: Callable[..., Any]
+) -> None:
+    shot = canonical.ImagePart(0, 1, "image/png", PNG)
+    request = canonical.from_openai(
+        {"messages": [{"role": "user", "content": "what is on screen"}]}
+    )
+    site.acme.open_pending(request, "shop", [shot])
+    page = open_on_phone(new_page, site, SCREENS["pending"])
+    page.wait_for_selector("tbody tr", timeout=30000)
+    page.locator("tbody tr").first.click()
+    page.wait_for_selector("img[src^='data:image/png;base64,']", timeout=30000)
+    image = page.locator("img[src^='data:image/png;base64,']").first
+    assert image.evaluate("i => i.complete && i.naturalWidth") == 600  # the browser decoded it
+    assert image.bounding_box()["x"] + image.bounding_box()["width"] <= PHONE[0]
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE[0]
 
 
 SLOW_INPUT = """

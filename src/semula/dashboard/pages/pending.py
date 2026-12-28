@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -25,6 +26,32 @@ HINT = (
 )
 
 
+PREVIEW_MAX = 2 * 1024 * 1024  # an image over this is named, not inlined into the tab's state
+
+
+def _preview(service: Any, ref: dict[str, Any]) -> dict[str, str]:
+    """One image of a parked call as the gallery shows it: a ``data:`` URI read through the
+    service (so a bound token's rules and the workspace apply), or just a caption when the image
+    was not kept or is too big to inline."""
+    where = f"message {ref['message']}, part {ref['part']}"
+    kept = service.get_image(ref["sha256"]) if ref.get("stored") else None
+    if kept is None:
+        why = "not kept" if not ref.get("stored") else "swept"
+        return {"alt": f"Image ({why})", "caption": f"{where}: image {why}"}
+    if kept["size"] > PREVIEW_MAX:
+        return {
+            "alt": "Image too large to preview",
+            "caption": f"{where}: {kept['size'] // 1024} KiB, too large to preview "
+            f"(semula show --save-images)",
+        }
+    encoded = base64.b64encode(kept["data"]).decode()
+    return {
+        "src": f"data:{kept['media_type']};base64,{encoded}",
+        "alt": f"Image from {where}",
+        "caption": where,
+    }
+
+
 def _text(content: Any) -> str:
     if isinstance(content, str):
         return content
@@ -36,6 +63,7 @@ def pending_page(tab: Tab) -> indah.Component:
     shown: indah.Stream = indah.Stream(limit=500)
     picked: indah.Signal[Any] = indah.Signal(None)
     detail: indah.Signal[dict[str, Any] | None] = indah.Signal(None)
+    pictures: indah.Signal[list[dict[str, str]]] = indah.Signal([])
     answer: indah.Signal[str] = indah.Signal("")
     error: indah.Signal[str] = indah.Signal("")
     done: indah.Signal[str] = indah.Signal("")
@@ -64,9 +92,11 @@ def pending_page(tab: Tab) -> indah.Component:
     async def open_one(key: str) -> None:
         try:
             loaded = await blocking(tab.service.get_pending, key)
+            shots = [await blocking(_preview, tab.service, r) for r in loaded.get("images", [])]
         except SemulaError:
-            loaded = None
+            loaded, shots = None, []
         if picked.peek() == key:
+            pictures.set(shots)
             detail.set(loaded)
 
     def on_pick() -> None:
@@ -75,6 +105,7 @@ def pending_page(tab: Tab) -> indah.Component:
         answer.set("")
         if key is None:
             detail.set(None)
+            pictures.set([])
         else:
             done.set("")
             spawn(open_one(key))
@@ -167,6 +198,7 @@ def pending_page(tab: Tab) -> indah.Component:
         children=[
             indah.Text(heading, markdown=True),
             indah.List(indah.computed(messages), key="id", item=MESSAGE, empty=""),
+            indah.Gallery(pictures, columns=3, label="Images in this call"),
             *tab.only(
                 "edit",
                 lambda: indah.Column(
