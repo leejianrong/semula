@@ -37,6 +37,8 @@ semula reads its settings from the environment. Every one has a default that wor
 | `SEMULA_IMAGES` | `on` | Keep the images of a parked call (`data:` URLs only) so an agent can see them. `off` keeps none; the call still parks with each image's hash and type. See ADR-0015. |
 | `SEMULA_IMAGE_RETENTION_DAYS` | `7` | Days a stored image is kept after it was last used. |
 | `SEMULA_IMAGE_MAX_BYTES` | `5242880` | The most one decoded image may be; over it the request fails with 413 `semula_image_limit`. |
+| `SEMULA_IMAGE_MAX_COUNT` | `10` | The most `data:` images one request may carry; over it the request fails with 413 `semula_image_limit`. |
+| `SEMULA_IMAGE_MAX_REQUEST_BYTES` | `20971520` | The most all of one request's images may be once decoded; over it, 413 `semula_image_limit`. |
 | `SEMULA_EMBEDDINGS` | `off` | `on` turns on meaning-based matching. Needs the `embeddings` extra. |
 | `SEMULA_EMBEDDINGS_OFFLINE` | `off` | `on` forbids downloading the model; start fails if it is not cached. |
 | `SEMULA_MODEL_DIR` | `<data dir>/models` | Where the embedding model is stored. |

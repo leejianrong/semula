@@ -141,3 +141,42 @@ async def test_a_malformed_image_is_a_400(tmp_path: Path) -> None:
 
 
 def _unused(_: httpx.AsyncClient, __: object = parked) -> None: ...
+
+
+async def test_too_many_images_in_one_request_is_refused_before_anything_parks(
+    tmp_path: Path,
+) -> None:
+    async with make_client(tmp_path, mode="record", image_max_count=2) as client:
+        part = {"type": "image_url", "image_url": {"url": data_url(b"x")}}
+        content = [{"type": "text", "text": "go"}, part, part, part]
+        body = {"model": "m", "messages": [{"role": "user", "content": content}]}
+        reply = await client.post("/v1/chat/completions", json=body)
+        assert reply.status_code == 413
+        assert "SEMULA_IMAGE_MAX_COUNT" in reply.json()["error"]["message"]
+        assert (await client.get("/api/v1/pending")).json()["pending"] == []
+
+
+async def test_an_export_carries_no_image_bytes_only_the_keys(tmp_path: Path) -> None:
+    import asyncio
+    import json
+
+    pixels = b"\x89PNG\r\n\x1a\nthese bytes must not be exported"
+    async with make_client(tmp_path, mode="record", record_timeout=5.0) as client:
+        call = asyncio.create_task(client.post("/v1/chat/completions", json=with_image(pixels)))
+        for _ in range(100):
+            parked_calls = (await client.get("/api/v1/pending")).json()["pending"]
+            if parked_calls:
+                break
+            await asyncio.sleep(0.01)
+        pid = parked_calls[0]["id"]
+        await client.post(f"/api/v1/pending/{pid}/answer", json={"content": "a form"})
+        await call
+        service = client._transport.app.state.service  # type: ignore[attr-defined]
+        assert blobs(service) == 1  # the bytes are kept while the call is parked...
+
+        exported = json.dumps((await client.get("/api/v1/projects/default/export")).json())
+        assert base64.b64encode(pixels).decode() not in exported  # ...but never exported
+        assert "these bytes" not in exported
+        (entry,) = (await client.get("/api/v1/projects/default/export")).json()["entries"]
+        (message,) = entry["request"]["messages"]
+        assert len(message["images"]) == 1 and message["content"] == "go\n[image_url]"

@@ -147,11 +147,18 @@ _DATA_URL = re.compile(
 )
 
 
-def extract_images(body: Mapping[str, Any], max_bytes: int | None = None) -> list[ImagePart]:
+def extract_images(
+    body: Mapping[str, Any],
+    max_bytes: int | None = None,
+    max_count: int | None = None,
+    max_total: int | None = None,
+) -> list[ImagePart]:
     """The ``data:`` images in a Chat Completions body, in order. An ``http(s)`` URL is not
     fetched and not returned (ADR-0015: no SSRF). A malformed ``data:`` URL is a 400; an image
-    over ``max_bytes`` once decoded is a 413 that names the limit."""
+    over ``max_bytes`` once decoded, more than ``max_count`` images, or more than ``max_total``
+    bytes in all is a 413 that names the limit."""
     found: list[ImagePart] = []
+    total = 0
     for mi, message in enumerate(body.get("messages") or []):
         content = message.get("content") if isinstance(message, Mapping) else None
         if not isinstance(content, list):
@@ -163,7 +170,24 @@ def extract_images(body: Mapping[str, Any], max_bytes: int | None = None) -> lis
             url = ref.get("url") if isinstance(ref, Mapping) else ref
             if not isinstance(url, str) or not url.startswith("data:"):
                 continue
-            found.append(_decode_image(url, mi, pi, max_bytes))
+            if max_count is not None and len(found) >= max_count:
+                raise SemulaError(
+                    413,
+                    "semula_image_limit",
+                    f"The request has more than {max_count} images (SEMULA_IMAGE_MAX_COUNT).",
+                    param=f"messages[{mi}].content[{pi}]",
+                )
+            image = _decode_image(url, mi, pi, max_bytes)
+            total += len(image.data)
+            if max_total is not None and total > max_total:
+                raise SemulaError(
+                    413,
+                    "semula_image_limit",
+                    f"The request's images are over {max_total} bytes in all "
+                    "(SEMULA_IMAGE_MAX_REQUEST_BYTES).",
+                    param=f"messages[{mi}].content[{pi}]",
+                )
+            found.append(image)
     return found
 
 

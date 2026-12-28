@@ -40,7 +40,10 @@ async def chat_completions(request: Request) -> JSONResponse | StreamingResponse
     started = time.perf_counter()
     body = await _read_body(request)
     model = str(body.get("model") or "semula")
-    images = canonical.extract_images(body, service.settings.image_max_bytes)
+    cap = service.settings
+    images = canonical.extract_images(
+        body, cap.image_max_bytes, cap.image_max_count, cap.image_max_request_bytes
+    )
     req = canonical.from_openai(body)
 
     found = await offload(service.lookup, req, project)

@@ -39,6 +39,7 @@ nav = [
     { "Run it on your laptop" = "guide/service.md" },
     { "Record through a real model" = "guide/record-through.md" },
     { "Let a command answer" = "guide/answerer.md" },
+    { "Prompts with images" = "guide/images.md" },
     { "Manage a busy queue" = "guide/busy-queue.md" },
     { "Use it in your tests" = "guide/testing.md" },
     { "Upgrade and back up" = "guide/upgrade-and-backup.md" },

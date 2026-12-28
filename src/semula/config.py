@@ -168,6 +168,8 @@ class Settings:
     images: bool = True
     image_retention_days: int = 7
     image_max_bytes: int = 5 * 1024 * 1024
+    image_max_count: int = 10  # images in one request
+    image_max_request_bytes: int = 20 * 1024 * 1024  # decoded, all the images of one request
     models: tuple[str, ...] = ("semula",)
     ui: bool = True  # SEMULA_UI=off hides the dashboard at /ui
     # Reverse proxies (addresses or CIDR ranges) whose X-Forwarded-For is believed. Empty: the
@@ -254,6 +256,10 @@ class Settings:
             images=_flag(os.environ.get("SEMULA_IMAGES", "on")),
             image_retention_days=int(os.environ.get("SEMULA_IMAGE_RETENTION_DAYS", "7")),
             image_max_bytes=int(os.environ.get("SEMULA_IMAGE_MAX_BYTES", str(5 * 1024 * 1024))),
+            image_max_count=int(os.environ.get("SEMULA_IMAGE_MAX_COUNT", "10")),
+            image_max_request_bytes=int(
+                os.environ.get("SEMULA_IMAGE_MAX_REQUEST_BYTES", str(20 * 1024 * 1024))
+            ),
             ui=_flag(os.environ.get("SEMULA_UI", "on")),
             trusted_proxies=_networks_from_env(os.environ.get("SEMULA_TRUSTED_PROXIES", "")),
             signup=_signup_from_env(),
