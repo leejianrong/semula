@@ -78,6 +78,7 @@ For planning today, indah's existing ADRs that rule things out (e.g. ADR-0008 "n
 | 2026-10-21 | `has_tools` on an entry means an answer calls a tool; the list filter is a LIKE on the stored JSON, checked against the per-row flag | SEM-64 |
 | 2026-10-21 | Hosted design proposed (not accepted, not built): OIDC for people with server-side sessions; opaque hashed `smla_live_` tokens per project with scopes replay < record < admin; actor derived from the credential (the `X-Semula-Actor` header is local-only); roles viewer, editor, admin; audit log | ADR-0010 |
 | 2026-10-21 | Tenancy proposed: workspace from the credential; `Scope` through the service; composite `(workspace_id, id)` keys and Postgres RLS; quotas; 30-day workspace deletion; mode becomes a per-project setting (effective mode = project's, else process default) | ADR-0011 |
+| 2026-12-29 | Images in prompts: stored once per workspace by hash in a table, shown to the answerer, ignored in matching by default (`image_match`: ignore or exact), only `data:` URLs stored, 7-day retention with an opt-out, stripped from exports unless `--include-images` | ADR-0015, SEM-168 |
 
 ## Deferred
 
