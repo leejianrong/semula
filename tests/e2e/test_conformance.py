@@ -7,6 +7,7 @@ names the client field that did not conform.
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -72,6 +73,27 @@ def test_openai_text_completion_fields(url: str) -> None:
         assert resp.choices[0].finish_reason == "stop", "finish_reason"
         assert resp.usage is not None and resp.usage.total_tokens == 0, "usage"
     assert first.id != second.id
+
+
+def image_message(text: str, data: bytes) -> list[dict[str, Any]]:
+    encoded = base64.b64encode(data).decode()
+    part = {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}}
+    return [{"role": "user", "content": [{"type": "text", "text": text}, part]}]
+
+
+def test_openai_image_parts_replay_whatever_the_image_is(url: str) -> None:
+    """A screenshot never repeats exactly, so by default the image is not part of the match
+    (ADR-0015): the same words with another image replay the recorded answer."""
+    words = "What is on the screen (sdk image)?"
+    with agent_answers(url, {"content": "A login form."}):
+        first = sdk(url).chat.completions.create(
+            model="gpt-4o", messages=image_message(words, b"first screenshot")
+        )
+    second = sdk(url).chat.completions.create(
+        model="gpt-4o", messages=image_message(words, b"a different screenshot")
+    )
+    assert first.choices[0].message.content == "A login form.", "recorded answer"
+    assert second.choices[0].message.content == "A login form.", "an image must not change a hit"
 
 
 def test_openai_streaming_text_and_usage_chunk(url: str) -> None:
