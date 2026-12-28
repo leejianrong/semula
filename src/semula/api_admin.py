@@ -329,9 +329,12 @@ def embeddings_status(request: Request) -> dict[str, Any]:
 
 
 @router.get("/projects/{project_id}/export")
-def export_project(project_id: str, request: Request) -> dict[str, Any]:
-    """A ``semula/1`` bundle of the project's entries and approved aliases."""
-    return _service(request).export_project(project_id)
+def export_project(
+    project_id: str, request: Request, conversation: str | None = None
+) -> dict[str, Any]:
+    """A ``semula/1`` bundle of the project's entries and approved aliases, or with
+    ``conversation`` (any call id in it) only that conversation's answers."""
+    return _service(request).export_project(project_id, conversation)
 
 
 @router.post("/import")

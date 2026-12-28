@@ -692,7 +692,8 @@ def _export(args: argparse.Namespace) -> int:
 
     from .exchange import write_bundle
 
-    resp = _call(args, "GET", f"/api/v1/projects/{args.project}/export")
+    params = {"conversation": args.conversation} if args.conversation else {}
+    resp = _call(args, "GET", f"/api/v1/projects/{args.project}/export", params=params)
     if resp.status_code != 200:
         return _fail(args, resp)
     counts = write_bundle(resp.json(), Path(args.dir))
@@ -1490,6 +1491,9 @@ def build_parser() -> argparse.ArgumentParser:
     export = add(sub, "export", _export, "Write a project's entries to a directory of JSON files")
     export.add_argument("project")
     export.add_argument("--dir", required=True, help="created if missing; commit it to git")
+    export.add_argument(
+        "--conversation", default=None, metavar="CALL_ID", help="only this conversation's answers"
+    )
     imp = add(sub, "import", _import, "Load an exported directory (safe to repeat)")
     imp.add_argument("dir")
     imp.add_argument("--project", default=None, help="import under this id instead of the file's")

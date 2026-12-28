@@ -2946,12 +2946,19 @@ class Service:
 
     # --- export and import ----------------------------------------------------
     @needs("admin")
-    def export_project(self, slug: str) -> dict[str, Any]:
+    def export_project(self, slug: str, conversation: str | None = None) -> dict[str, Any]:
         """Everything authored in a project as a ``semula/1`` bundle: entries (ULIDs kept) and
         approved aliases. Runtime state (hit counts, pending, the call log, the review queue)
-        is left out so an unchanged project exports unchanged and diffs stay quiet."""
+        is left out so an unchanged project exports unchanged and diffs stay quiet.
+
+        With ``conversation`` (the id of any call in it, as ``list_conversations`` shows) only the
+        answers of that conversation's calls are exported, in turn order: an entry's id is made
+        when it is answered, and a loop answers each turn before it sends the next."""
         project = self.get_project(slug)
-        mine = (E.c.workspace_id == self.workspace_id, E.c.project_id == slug)
+        mine: tuple[Any, ...] = (E.c.workspace_id == self.workspace_id, E.c.project_id == slug)
+        keep = self._conversation_entries(slug, conversation) if conversation else None
+        if keep is not None:
+            mine = (*mine, E.c.id.in_(keep))
         entries = [
             {
                 "id": r["id"],
@@ -2965,6 +2972,7 @@ class Service:
             }
             for r in self.db.rows(sa.select(E).where(*mine).order_by(E.c.id))
         ]
+        kept = {e["id"] for e in entries}
         aliases = [
             {
                 "id": r["id"],
@@ -2977,6 +2985,7 @@ class Service:
                 .where(A.c.workspace_id == self.workspace_id, A.c.project_id == slug)
                 .order_by(A.c.id)
             )
+            if keep is None or r["entry_id"] in kept
         ]
         return {
             "format": FORMAT,
@@ -3690,9 +3699,21 @@ class Service:
         out.sort(key=lambda g: g["calls"][-1]["id"], reverse=True)
         return out[: max(1, min(limit, 200))]
 
+    def _conversation_entries(self, project: str, call_id: str) -> list[str]:
+        """The entries answering the calls of the conversation ``call_id`` belongs to."""
+        for group in self.list_conversations(project, "pending", 1, 200):
+            if any(call["id"] == call_id for call in group["calls"]):
+                return [c["entry_id"] for c in group["calls"] if c.get("entry_id")]
+        raise SemulaError(
+            404,
+            "conversation_not_found",
+            f"No conversation with a call {call_id}.",
+            param="conversation",
+        )
+
     def _pending_nodes(self, project: str) -> list[dict[str, Any]]:
         rows = self.db.rows(
-            sa.select(Q.c.id, Q.c.status, Q.c.created_at, Q.c.canonical_request)
+            sa.select(Q.c.id, Q.c.status, Q.c.created_at, Q.c.canonical_request, Q.c.entry_id)
             .where(Q.c.workspace_id == self.workspace_id, Q.c.project_id == project)
             .order_by(Q.c.id.desc())
             .limit(CONVERSATION_WINDOW)
@@ -3707,6 +3728,7 @@ class Service:
                 "status": r["status"],
                 "ts": r["created_at"],
                 "message_count": len(req.messages),
+                "entry_id": r["entry_id"],
             }
         placed = thread(calls)
         return [{"id": i, "project": project, **info[i], **placed[i]} for i in placed]
