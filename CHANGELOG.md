@@ -8,6 +8,21 @@ open in the next; the database upgrades itself on start and cannot be downgraded
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+### Added
+
+- Prompts with images. A call whose messages carry `image_url` parts with `data:` URLs now parks with its images stored once per workspace by hash (kept 7 days after last use; `SEMULA_IMAGES=off` or the project setting `store_images` turns it off). `http(s)` image URLs are never fetched. Migration 0025 adds the `image_blob` table (SEM-168, SEM-169; ADR-0015).
+- The answerer sees them: a parked call lists its images, `GET /api/v1/images/{sha256}` serves the bytes (record-scope token), MCP `get_pending` and `claim_next` return image blocks, `semula show <id> --save-images DIR` saves them, and the dashboard Pending screen shows them (SEM-170, SEM-171).
+- A per-project `image_match` setting, `ignore` (default) or `exact` (the image hashes join the fingerprint, so a different screenshot is a miss). Changing it re-keys the project (SEM-172).
+- Multi-turn screenshot loops record once and replay in order. `semula export <project> --dir D --conversation <call id>` (and `?conversation=` on the export route) exports one conversation in turn order (SEM-173).
+- Limits, each a 413 that names it: `SEMULA_IMAGE_MAX_BYTES` (5 MiB an image), `SEMULA_IMAGE_MAX_COUNT` (10 a request), `SEMULA_IMAGE_MAX_REQUEST_BYTES` (20 MiB in all). A malformed `data:` URL is a 400 (SEM-174, SEM-175).
+- A guide page, *Prompts with images*.
+
+### Changed
+
+- With `image_match=ignore`, fingerprints are byte-for-byte what they were, so existing recordings still match. Exports carry only short image keys, never image bytes.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added
